@@ -33,7 +33,7 @@ export const CURATED_NSE_LEADERS: CuratedStockMeta[] = [
   { symbol: 'TRENT', bseCode: '500251', name: 'Trent Ltd', sector: 'Consumer & Retail' },
   { symbol: 'BEL', bseCode: '500049', name: 'Bharat Electronics Ltd', sector: 'Defence' },
   { symbol: 'HAL', bseCode: '541154', name: 'Hindustan Aeronautics Ltd', sector: 'Defence' },
-  { symbol: 'TATAMOTORS', bseCode: '500570', name: 'Tata Motors Ltd', sector: 'Automobiles' },
+  { symbol: 'TMPV', bseCode: '500570', name: 'Tata Motors Passenger Vehicles', sector: 'Automobiles' },
   { symbol: 'BAJFINANCE', bseCode: '500034', name: 'Bajaj Finance Ltd', sector: 'NBFC & Finance' },
   { symbol: 'SUNPHARMA', bseCode: '524715', name: 'Sun Pharmaceutical Ind', sector: 'Pharma' },
   { symbol: 'TITAN', bseCode: '500114', name: 'Titan Company Ltd', sector: 'Consumer & Retail' },
@@ -87,6 +87,13 @@ for (const s of CURATED_NSE_LEADERS) {
     sector: s.sector,
   });
 }
+
+symbolMetaCache.set('TATAMOTORS', {
+  nseCode: 'TMPV',
+  bseCode: '500570',
+  name: 'Tata Motors Passenger Vehicles',
+  sector: 'Automobiles',
+});
 
 function getCached<T>(key: string): T | null {
   const entry = cache.get(key);
@@ -179,10 +186,15 @@ async function fetchJsonWithTimeout<T>(url: string, timeoutMs = 8500): Promise<T
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const res = await fetch(url, { headers: MARKET_HEADERS, signal: controller.signal });
+    const raw = await res.text();
     if (!res.ok) {
       throw new Error(`Market feed returned HTTP ${res.status}`);
     }
-    return (await res.json()) as T;
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      throw new Error('Market feed returned an invalid non-JSON response');
+    }
   } finally {
     clearTimeout(timeout);
   }

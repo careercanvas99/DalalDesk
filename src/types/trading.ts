@@ -380,3 +380,184 @@ export interface TickwireBacktestPayload {
   strategiesComparison: TickwireStrategySummary[];
 }
 
+export interface UpstoxProfileSummary {
+  userId: string;
+  userName: string;
+  email: string;
+  exchanges: string[];
+  broker?: string;
+  products?: string[];
+  orderTypes?: string[];
+  poa?: boolean;
+  ddpi?: boolean;
+  isActive?: boolean;
+}
+
+export interface UpstoxStatusPayload {
+  configured: boolean;
+  connected: boolean;
+  redirectUri: string;
+  profile: UpstoxProfileSummary | null;
+}
+
+export interface UpstoxHolding {
+  symbol: string;
+  companyName: string;
+  exchange: string;
+  isin: string;
+  instrumentToken?: string;
+  quantity: number;
+  averagePrice: number;
+  lastPrice: number;
+  investedValue: number;
+  currentValue: number;
+  pnl: number;
+  pnlPercent: number;
+  dayChangePercent: number;
+}
+
+export interface UpstoxPosition {
+  symbol: string;
+  exchange: string;
+  product: string;
+  instrumentToken?: string;
+  quantity: number;
+  buyPrice: number;
+  sellPrice: number;
+  lastPrice: number;
+  pnl: number;
+  unrealised: number;
+  realised: number;
+}
+
+export interface UpstoxMtfPosition {
+  symbol: string;
+  exchange: string;
+  instrumentToken: string;
+  quantity: number;
+  overnightQuantity: number;
+  averagePrice: number;
+  lastPrice: number;
+  buyValue: number;
+  pnl: number;
+  unrealised: number;
+  realised: number;
+}
+
+export interface UpstoxOrder {
+  orderId: string;
+  symbol: string;
+  exchange: string;
+  side: string;
+  orderType: string;
+  product: string;
+  quantity: number;
+  filledQuantity?: number;
+  price: number;
+  status: string;
+  statusMessage?: string;
+  timestamp: string;
+}
+
+export interface UpstoxDayTrade {
+  tradeId: string;
+  orderId: string;
+  exchangeOrderId: string;
+  symbol: string;
+  exchange: string;
+  side: string;
+  product: string;
+  orderType: string;
+  quantity: number;
+  averagePrice: number;
+  exchangeTimestamp: string;
+}
+
+export interface UpstoxMarketStatus {
+  exchange: string;
+  status: string;
+  lastUpdated: number | null;
+}
+
+export interface UpstoxPortfolioPayload {
+  profile: UpstoxProfileSummary;
+  funds: {
+    availableMargin: number;
+    usedMargin: number;
+    payinAmount: number;
+    notionalCash: number;
+    spanMargin: number;
+    exposureMargin: number;
+    commodityAvailableMargin: number;
+  };
+  summary: {
+    totalInvested: number;
+    totalCurrentValue: number;
+    totalHoldingsPnl: number;
+    totalPositionsPnl: number;
+    totalMtfPnl: number;
+  };
+  holdings: UpstoxHolding[];
+  positions: UpstoxPosition[];
+  mtfPositions: UpstoxMtfPosition[];
+  orders: UpstoxOrder[];
+  trades: UpstoxDayTrade[];
+  marketStatus: UpstoxMarketStatus[];
+  fetchedAt: string;
+}
+
+export interface UpstoxDepthLevel {
+  quantity: number;
+  price: number;
+  orders: number;
+}
+
+export interface UpstoxQuoteDepthPayload {
+  instrumentKey: string;
+  symbol: string;
+  exchange: Exchange;
+  lastPrice: number;
+  averagePrice: number;
+  volume: number;
+  netChange: number;
+  oi: number;
+  totalBuyQuantity: number;
+  totalSellQuantity: number;
+  ohlc: {
+    open: number;
+    high: number;
+    low: number;
+    close: number;
+  };
+  depth: {
+    buy: UpstoxDepthLevel[];
+    sell: UpstoxDepthLevel[];
+  };
+}
+
+export interface UpstoxBrokeragePayload {
+  instrumentKey: string;
+  total: number;
+  brokerage: number;
+  taxes: {
+    gst: number;
+    stt: number;
+    stampDuty: number;
+  };
+  otherCharges: {
+    transaction: number;
+    clearing: number;
+    ipft: number;
+    sebiTurnover: number;
+  };
+  dpPlanName?: string;
+  dpMinExpense?: number;
+}
+
+export interface UpstoxOrderResponsePayload {
+  orderId: string;
+  latencyMs?: number;
+  status: string;
+}
+
+

@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import type { Exchange, StockAnalysisPayload, TradePlanEntry } from '../types/trading';
 import { formatINR } from '../utils/format';
+import { safeFetchJson } from '../utils/api';
 
 interface TradeBookViewProps {
   entries: TradePlanEntry[];
@@ -110,11 +111,11 @@ export const TradeBookView: React.FC<TradeBookViewProps> = ({
         openKeys.slice(0, 12).map(async (key) => {
           const [sym, ex] = key.split(':');
           try {
-            const res = await fetch(
-              `/api/market/stock/${encodeURIComponent(sym)}?exchange=${ex}&timeframe=1M`
+            const payload = await safeFetchJson<StockAnalysisPayload>(
+              `/api/market/stock/${encodeURIComponent(sym)}?exchange=${ex}&timeframe=1M`,
+              undefined,
+              1
             );
-            if (!res.ok) return;
-            const payload = (await res.json()) as StockAnalysisPayload;
             if (payload?.technicals?.cmp) {
               updates[key] = payload.technicals.cmp;
             }

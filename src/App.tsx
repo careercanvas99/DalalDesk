@@ -7,6 +7,7 @@ import {
   RefreshCw,
   Search,
   Sun,
+  Wallet,
 } from 'lucide-react';
 import type {
   AiMarketPulse,
@@ -22,6 +23,8 @@ import type {
   TickwireStrategyId,
   Timeframe,
   TradePlanEntry,
+  UpstoxPortfolioPayload,
+  UpstoxStatusPayload,
 } from './types/trading';
 import {
   formatIndianVolume,
@@ -37,6 +40,8 @@ import { AiStockBriefPanel } from './components/AiStockBriefPanel';
 import { TradeBookView } from './components/TradeBookView';
 import { FiftyTwoWeekHighView } from './components/FiftyTwoWeekHighView';
 import { TickwireBacktestPanel } from './components/TickwireBacktestPanel';
+import { UpstoxBrokerPanel } from './components/UpstoxBrokerPanel';
+import { safeFetchJson } from './utils/api';
 
 type ActiveTab = 'terminal' | 'highs' | 'scanner' | 'pulse' | 'tradebook';
 
@@ -45,7 +50,7 @@ const DEFAULT_WATCHLIST = [
   'TCS',
   'HDFCBANK',
   'ICICIBANK',
-  'TATAMOTORS',
+  'TMPV',
   'TRENT',
   'BEL',
   'DIXON',
@@ -122,6 +127,12 @@ export default function App() {
   const [twLoading, setTwLoading] = useState<boolean>(false);
   const [twError, setTwError] = useState<string | null>(null);
 
+  // Upstox OAuth Broker Sync State
+  const [upstoxStatus, setUpstoxStatus] = useState<UpstoxStatusPayload | null>(null);
+  const [upstoxPortfolio, setUpstoxPortfolio] = useState<UpstoxPortfolioPayload | null>(null);
+  const [upstoxLoading, setUpstoxLoading] = useState<boolean>(false);
+  const [upstoxError, setUpstoxError] = useState<string | null>(null);
+
   // Search Autocomplete State
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<SearchResultItem[]>([]);
@@ -174,9 +185,7 @@ export default function App() {
 
   const fetchIndices = useCallback(async () => {
     try {
-      const res = await fetch('/api/market/indices');
-      if (!res.ok) return;
-      const data = (await res.json()) as { indices?: IndexQuote[] };
+      const data = await safeFetchJson<{ indices?: IndexQuote[] }>('/api/market/indices');
       if (Array.isArray(data.indices)) {
         setIndices(data.indices);
       }
@@ -190,14 +199,10 @@ export default function App() {
       setStockLoading(true);
       setStockError(null);
       try {
-        const res = await fetch(
+        const data = await safeFetchJson<StockAnalysisPayload>(
           `/api/market/stock/${encodeURIComponent(targetSym)}?exchange=${targetEx}&timeframe=${targetTf}`
         );
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.error || `Unable to load ${targetSym} (${targetEx})`);
-        }
-        setStockData(data as StockAnalysisPayload);
+        setStockData(data);
       } catch (err) {
         setStockError(err instanceof Error ? err.message : 'Market data unavailable');
       } finally {
@@ -211,11 +216,9 @@ export default function App() {
     setScannerLoading(true);
     setScannerError(null);
     try {
-      const res = await fetch(`/api/market/scanner?exchange=${targetEx}`);
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Scanner request failed');
-      }
+      const data = await safeFetchJson<{ rows?: ScannerRow[] }>(
+        `/api/market/scanner?exchange=${targetEx}`
+      );
       setScannerRows(Array.isArray(data.rows) ? data.rows : []);
     } catch (err) {
       setScannerError(err instanceof Error ? err.message : 'Failed to scan market');
@@ -228,12 +231,10 @@ export default function App() {
     setHighsLoading(true);
     setHighsError(null);
     try {
-      const res = await fetch(`/api/market/52-week-high?limit=${limit}`);
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to load 52-week high stocks');
-      }
-      setHighsData(data as FiftyTwoWeekHighPayload);
+      const data = await safeFetchJson<FiftyTwoWeekHighPayload>(
+        `/api/market/52-week-high?limit=${limit}`
+      );
+      setHighsData(data);
     } catch (err) {
       setHighsError(err instanceof Error ? err.message : '52-Week High feed failed');
     } finally {
@@ -245,12 +246,10 @@ export default function App() {
     setPythonTrendLoading(true);
     setPythonTrendError(null);
     try {
-      const res = await fetch(`/api/market/python-trend?exchange=${targetEx}`);
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Python trend scan failed');
-      }
-      setPythonTrend(data as PythonMarketTrendPayload);
+      const data = await safeFetchJson<PythonMarketTrendPayload>(
+        `/api/market/python-trend?exchange=${targetEx}`
+      );
+      setPythonTrend(data);
     } catch (err) {
       setPythonTrendError(err instanceof Error ? err.message : 'Python market trend unavailable');
     } finally {
@@ -267,23 +266,22 @@ export default function App() {
       setTwLoading(true);
       setTwError(null);
       try {
-        const res = await fetch('/api/market/tickwire/backtest', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            symbol: targetSym,
-            exchange: targetEx,
-            strategyId: strategyOverride ?? twStrategy,
-            initialCash: capital,
-            fastPeriod: twFastPeriod,
-            slowPeriod: twSlowPeriod,
-          }),
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.error || 'TickWire strategy backtest failed');
-        }
-        setTwData(data as TickwireBacktestPayload);
+        const data = await safeFetchJson<TickwireBacktestPayload>(
+          '/api/market/tickwire/backtest',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              symbol: targetSym,
+              exchange: targetEx,
+              strategyId: strategyOverride ?? twStrategy,
+              initialCash: capital,
+              fastPeriod: twFastPeriod,
+              slowPeriod: twSlowPeriod,
+            }),
+          }
+        );
+        setTwData(data);
       } catch (err) {
         setTwError(
           err instanceof Error ? err.message : 'TickWire backtest unavailable'
@@ -295,11 +293,56 @@ export default function App() {
     [twStrategy, capital, twFastPeriod, twSlowPeriod]
   );
 
+  const fetchUpstoxPortfolio = useCallback(async () => {
+    setUpstoxLoading(true);
+    setUpstoxError(null);
+    try {
+      const data = await safeFetchJson<UpstoxPortfolioPayload>(
+        '/api/upstox/portfolio',
+        { credentials: 'include' },
+        0
+      );
+      setUpstoxPortfolio(data);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Upstox portfolio fetch failed';
+      setUpstoxError(msg);
+      if (msg.toLowerCase().includes('not connected') || msg.toLowerCase().includes('expired')) {
+        setUpstoxPortfolio(null);
+        setUpstoxStatus((prev) => (prev ? { ...prev, connected: false, profile: null } : prev));
+      }
+    } finally {
+      setUpstoxLoading(false);
+    }
+  }, []);
+
+  const fetchUpstoxStatus = useCallback(async () => {
+    try {
+      const st = await safeFetchJson<UpstoxStatusPayload>(
+        '/api/upstox/status',
+        { credentials: 'include' },
+        1
+      );
+      setUpstoxStatus(st);
+      if (!st.connected) {
+        setUpstoxPortfolio(null);
+      }
+    } catch {
+      // ignore transient status error on initial load
+    }
+  }, []);
+
   useEffect(() => {
     fetchIndices();
+    fetchUpstoxStatus();
     const timer = setInterval(fetchIndices, 60_000);
     return () => clearInterval(timer);
-  }, [fetchIndices]);
+  }, [fetchIndices, fetchUpstoxStatus]);
+
+  useEffect(() => {
+    if (upstoxStatus?.connected && !upstoxPortfolio && !upstoxLoading) {
+      fetchUpstoxPortfolio();
+    }
+  }, [upstoxStatus?.connected, upstoxPortfolio, upstoxLoading, fetchUpstoxPortfolio]);
 
   useEffect(() => {
     fetchStock(symbol, exchange, timeframe);
@@ -342,11 +385,11 @@ export default function App() {
     if (!searchOpen) return;
     const handle = setTimeout(async () => {
       try {
-        const res = await fetch(
-          `/api/market/search?q=${encodeURIComponent(searchQuery)}`
+        const data = await safeFetchJson<{ results?: SearchResultItem[] }>(
+          `/api/market/search?q=${encodeURIComponent(searchQuery)}`,
+          undefined,
+          0
         );
-        if (!res.ok) return;
-        const data = (await res.json()) as { results?: SearchResultItem[] };
         setSearchResults(data.results ?? []);
       } catch {
         // ignore search error
@@ -361,16 +404,12 @@ export default function App() {
     setBriefLoading(true);
     setBriefError(null);
     try {
-      const res = await fetch('/api/analyst/stock', {
+      const data = await safeFetchJson<{ brief: AiStockBrief }>('/api/analyst/stock', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ symbol, exchange }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to generate AI brief');
-      }
-      setBriefMap((prev) => ({ ...prev, [key]: data.brief as AiStockBrief }));
+      }, 1);
+      setBriefMap((prev) => ({ ...prev, [key]: data.brief }));
     } catch (err) {
       setBriefError(err instanceof Error ? err.message : 'AI analyst failed');
     } finally {
@@ -382,12 +421,12 @@ export default function App() {
     setPulseLoading(true);
     setPulseError(null);
     try {
-      const res = await fetch('/api/analyst/market-pulse', { method: 'POST' });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Failed to generate market pulse');
-      }
-      setMarketPulse(data.pulse as AiMarketPulse);
+      const data = await safeFetchJson<{ pulse: AiMarketPulse }>(
+        '/api/analyst/market-pulse',
+        { method: 'POST' },
+        1
+      );
+      setMarketPulse(data.pulse);
     } catch (err) {
       setPulseError(err instanceof Error ? err.message : 'Market pulse request failed');
     } finally {
@@ -643,6 +682,20 @@ export default function App() {
 
               <button
                 type="button"
+                onClick={() => setActiveTab('tradebook')}
+                title="Open Upstox Broker Sync & Trade Book"
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium rounded-md border transition-colors whitespace-nowrap ${
+                  upstoxStatus?.connected
+                    ? 'border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-400 bg-emerald-50/60 dark:bg-emerald-950/30 hover:bg-emerald-50 dark:hover:bg-emerald-950/50'
+                    : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+                }`}
+              >
+                <Wallet className="w-3.5 h-3.5" />
+                {upstoxStatus?.connected ? 'Upstox Live' : 'Upstox'}
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setIsDark((d) => !d)}
                 aria-label="Toggle light or dark theme"
                 className="p-1.5 rounded-md border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
@@ -696,14 +749,34 @@ export default function App() {
         )}
 
         {activeTab === 'tradebook' && (
-          <TradeBookView
-            entries={tradeBook}
-            capital={capital}
-            onAddEntry={handleAddTradePlan}
-            onUpdateEntry={handleUpdateTradeEntry}
-            onRemoveEntry={handleRemoveTrade}
-            onSelectStock={(sym, ex) => handleSelectTicker(sym, ex)}
-          />
+          <div className="space-y-6">
+            <UpstoxBrokerPanel
+              status={upstoxStatus}
+              portfolio={upstoxPortfolio}
+              loading={upstoxLoading}
+              error={upstoxError}
+              onRefreshStatus={fetchUpstoxStatus}
+              onRefreshPortfolio={fetchUpstoxPortfolio}
+              onDisconnected={() => {
+                setUpstoxPortfolio(null);
+                setUpstoxError(null);
+                setUpstoxStatus((prev) =>
+                  prev ? { ...prev, connected: false, profile: null } : prev
+                );
+              }}
+              onUseMarginAsCapital={(margin) => setCapital(margin)}
+              onSelectStock={(sym, ex) => handleSelectTicker(sym, ex)}
+            />
+
+            <TradeBookView
+              entries={tradeBook}
+              capital={capital}
+              onAddEntry={handleAddTradePlan}
+              onUpdateEntry={handleUpdateTradeEntry}
+              onRemoveEntry={handleRemoveTrade}
+              onSelectStock={(sym, ex) => handleSelectTicker(sym, ex)}
+            />
+          </div>
         )}
 
         {activeTab === 'terminal' && (
@@ -1046,6 +1119,8 @@ export default function App() {
                       capital={capital}
                       onCapitalChange={setCapital}
                       onAddTradePlan={handleAddTradePlan}
+                      upstoxConnected={Boolean(upstoxStatus?.connected)}
+                      onUpstoxOrderPlaced={fetchUpstoxPortfolio}
                     />
                   </div>
                 </div>
