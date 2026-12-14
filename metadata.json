@@ -1,0 +1,6 @@
+{
+  "name": "DalalDesk — NSE & BSE Super Trader Terminal",
+  "description": "Indian equity market trend analysis, technical buy/sell execution signals, and live NSE/BSE Super Trader research terminal.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
